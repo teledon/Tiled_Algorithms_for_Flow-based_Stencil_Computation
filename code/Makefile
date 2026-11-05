@@ -6,6 +6,17 @@ ifndef CPPC
 endif
 
 
+##########################
+# GPU ARCH examples      #
+# H100     "-arch=sm_90" #
+# V100     "-arch=sm_70" #
+# Titan Xp "-arch=sm_61" #
+# GTX980   "-arch=sm_52" #
+##########################
+
+CUDA_GPU_ARCH=-arch=sm_70
+
+
 ###########
 # DATASET #
 ###########
@@ -13,6 +24,7 @@ HDR=../data/tessina_header.txt
 DEM=../data/tessina_dem.txt
 SRC=../data/tessina_source.txt
 OUT_NAIVE=./output_tessina_naive
+OUT_NAIVE_MINDIFF=./output_tessina_naive_mindiff
 OUT_TILED_BASIC_HALO=./output_tessina_tiled_basic_halo
 OUT_TILED_BASIC_NO_HALO=./output_tessina_tiled_basic_no_halo
 OUT_TILED_CFAME =./output_tessina_tiled_CfAMe
@@ -20,14 +32,15 @@ OUT_TILED_CFAMO =./output_tessina_tiled_CfAMo
 OUT_ROOFLINE=./output_tessina
 # OUT_ROOFLINE is only used temporarily during roofline coords computation
 
-STEPS=100
-NCU_STEPS=50
+STEPS=4000
+NCU_STEPS=500
 
 
 ###############
 # COMPILATION #
 ###############
 EXEC_NAIVE = sciddicaT_naive
+EXEC_NAIVE_MINDIFF = sciddicaT_naive_mindiff
 EXEC_TILED_BASIC_HALO = sciddicaT_tiled
 EXEC_TILED_BASIC_NO_HALO = sciddicaT_no_halo
 EXEC_TILED_CFAME = sciddicaT_cfame
@@ -36,12 +49,14 @@ EXEC_TILED_CFAMO = sciddicaT_cfamo
 REAL_PRECISION_FLAG=-DDOUBLE_PRECISION
 FLOWTIME_ONLY_FLAG=-DFLOWTIME_ONLY
 
-EXECUTABLES = $(EXEC_NAIVE) $(EXEC_TILED_BASIC_HALO) $(EXEC_TILED_BASIC_NO_HALO) $(EXEC_TILED_CFAME) $(EXEC_TILED_CFAMO)
+EXECUTABLES = $(EXEC_NAIVE) $(EXEC_NAIVE_MINDIFF) $(EXEC_TILED_BASIC_HALO) $(EXEC_TILED_BASIC_NO_HALO) $(EXEC_TILED_CFAME) $(EXEC_TILED_CFAMO)
 
 default: all
 all: $(EXECUTABLES)
 
 $(EXEC_NAIVE): sciddicaT_naive.cu
+	nvcc $^ -o $@ -O3 -w $(REAL_PRECISION_FLAG) $(FLOWTIME_ONLY_FLAG)
+$(EXEC_NAIVE_MINDIFF): sciddicaT_naive_mindiff.cu
 	nvcc $^ -o $@ -O3 -w $(REAL_PRECISION_FLAG) $(FLOWTIME_ONLY_FLAG)
 $(EXEC_TILED_BASIC_HALO): sciddicaT_tiled_basic_halo.cu
 	nvcc $^ -o $@ -O3 -w $(REAL_PRECISION_FLAG) $(FLOWTIME_ONLY_FLAG)
@@ -59,10 +74,13 @@ $(EXEC_TILED_CFAMO): sciddicaT_tiled_CfAMo.cu
 BLOCK_SIZE_0 = 16
 BLOCK_SIZE_1 = 16
 
-.PHONY: run_naive run_tiled_basic_halo run_tiled_basic_no_halo run_tiled_CfAMe run_tiled_CfAMo
+.PHONY: run_naive run_naive_mindiff run_tiled_basic_halo run_tiled_basic_no_halo run_tiled_CfAMe run_tiled_CfAMo
 
 run_naive: $(EXEC_NAIVE)
 	./$(EXEC_NAIVE) $(HDR) $(DEM) $(SRC) $(OUT_NAIVE) $(STEPS) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUT_NAIVE) && cat $(HDR) $(OUT_NAIVE) > $(OUT_NAIVE).dat && rm $(OUT_NAIVE)
+
+run_naive_mindiff: $(EXEC_NAIVE_MINDIFF)
+	./$(EXEC_NAIVE_MINDIFF) $(HDR) $(DEM) $(SRC) $(OUT_NAIVE_MINDIFF) $(STEPS) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUT_NAIVE_MINDIFF) && cat $(HDR) $(OUT_NAIVE_MINDIFF) > $(OUT_NAIVE_MINDIFF).dat && rm $(OUT_NAIVE_MINDIFF)
 
 run_tiled_basic_halo: $(EXEC_TILED_BASIC_HALO)
 	./$(EXEC_TILED_BASIC_HALO) $(HDR) $(DEM) $(SRC) $(OUT_TILED_BASIC_HALO) $(STEPS) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUT_TILED_BASIC_HALO) && cat $(HDR) $(OUT_TILED_BASIC_HALO) > $(OUT_TILED_BASIC_HALO).dat && rm $(OUT_TILED_BASIC_HALO)
@@ -75,6 +93,22 @@ run_tiled_CfAMe: $(EXEC_TILED_CFAME)
 
 run_tiled_CfAMo: $(EXEC_TILED_CFAMO)
 	./$(EXEC_TILED_CFAMO) $(HDR) $(DEM) $(SRC) $(OUT_TILED_CFAMO) $(STEPS) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUT_TILED_CFAMO) && cat $(HDR) $(OUT_TILED_CFAMO) > $(OUT_TILED_CFAMO).dat && rm $(OUT_TILED_CFAMO)
+
+
+###############################################################################
+# PROFILING                                                                   #
+# Activate the CUDA_GPU_ARCH option and add -lineinfo in COMPILE_XPARAMS to   #
+# perform profiling at source level                                           #
+#                                                                             #
+# With NCU_STEPS=500 we have a total of 500 iterations/launches,              #
+# so we skip 499 of them and collect the last only (-s 499).                  #
+###############################################################################
+
+NCU_FILTER=-k "regex:sciddicaTFlowsComputation" -s 499
+NCU_PARAMS=--section-folder ./sections --set full
+
+ncu_naive_mindiff: $(EXEC_NAIVE_MINDIFF)
+	TMP=$(HOME)/tmp ncu $(NCU_FILTER) $(NCU_PARAMS) -f --import-source yes -o prof_$(EXEC_NAIVE_MINDIFF) ./$(EXEC_NAIVE_MINDIFF) $(HDR) $(DEM) $(SRC) $(OUT_NAIVE_MINDIFF) $(NCU_STEPS) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1)
 
 
 ###############################################################################

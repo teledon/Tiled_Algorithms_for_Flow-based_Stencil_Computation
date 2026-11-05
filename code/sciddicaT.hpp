@@ -253,13 +253,13 @@ public:
 #endif
             
             derivedSciddicaTCuda.launch_flows_computation_kernel();
-            derivedSciddicaTCuda.launch_width_update_kernel();
-
-            derivedSciddicaTCuda.on_step_end();
 
 #ifdef FLOWTIME_ONLY
             cudaEventRecord(flow_stop[s]);
 #endif
+
+            derivedSciddicaTCuda.launch_width_update_kernel();
+            derivedSciddicaTCuda.on_step_end();
 
         }
 
@@ -280,7 +280,7 @@ public:
         double cl_time = static_cast<double>(cl_timer.getTimeMicroseconds()) / 1.0e6;
 #endif
 
-        printf(" %2d; %2d; %7.3f\n", block_size_d0, block_size_d1, cl_time);
+        printf(" %2d; %2d; %8.4f\n", block_size_d0, block_size_d1, cl_time);
 
         saveGrid2Dr(Sh, r, c, output_path);// Save Sh to file
         const std::string binPath = std::string(output_path) + ".bin";
