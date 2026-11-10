@@ -12,16 +12,12 @@ using namespace std;
 
 
 // sorting network compare-and-swap routine
-#define __cswap(i, j) {  \
-            real_t u_i = u[i]; \
-            real_t u_j = u[j]; \
-            u[i] = (u_i < u_j) ? u_i : u_j; \
-            u[j] = (u_i < u_j) ? u_j : u_i; \
-            uint8_t idx_i = idx_map[i]; \
-            uint8_t idx_j = idx_map[j]; \
-            idx_map[i] = (u_i < u_j) ? idx_i : idx_j; \
-            idx_map[j] = (u_i < u_j) ? idx_j : idx_i; \
-        }
+#define __cswap(i, j) { \
+    bool cond = u[j] < u[i]; \
+    real_t temp_u = u[i]; \
+    u[i] = cond ? u[j] : temp_u; \
+    u[j] = cond ? temp_u : u[j]; \
+}
 
 // insertion sorting network with 5 (NEIGBORHOOD_SIZE) wires
 // where __insnet_i denotes the i-th step of the network
@@ -34,7 +30,7 @@ using namespace std;
 
 __global__
 void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, const integer_t j_start, const integer_t j_end, const integer_t r, const integer_t c,
-                               const real_t* const __restrict__ Sz, real_t* const __restrict__ Sh, real_t* const __restrict__ Sf)
+                               const real_t* const __restrict__ Sz, const real_t* const __restrict__ Sh, real_t* const __restrict__ Sf)
 {
     integer_t i = blockIdx.y * blockDim.y + threadIdx.y;
     integer_t j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -43,7 +39,7 @@ void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, c
         return;
 
     real_t u[NEIGBORHOOD_SIZE];  // NEIGBORHOOD_SIZE = 5
-    uint8_t idx_map[NEIGBORHOOD_SIZE] = {0, 1, 2, 3, 4};
+    real_t u_origin[NEIGBORHOOD_SIZE];
     
     real_t m = GET(Sh, c, i, j) - P_EPSILON;
     if ( m <= 0.0 ) return;
@@ -51,28 +47,32 @@ void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, c
     #define avg_sum m
 
     // read neigbourhood data while sorting via insertion sorting network with 5 (NEIGBORHOOD_SIZE) wires
-    u[0] = GET(Sz, c, i, j) + P_EPSILON;
-    u[1] = GET(Sz, c, i + Xi[1], j + Xj[1]) +
-           GET(Sh, c, i + Xi[1], j + Xj[1]);
-    avg_sum += u[0];
-    __insnet_0;
+    u[0] = GET(Sz, c, i, j);
+    u[1] = GET(Sz, c, i + Xi[1], j + Xj[1]);
+    u[2] = GET(Sz, c, i + Xi[2], j + Xj[2]);
+    u[3] = GET(Sz, c, i + Xi[3], j + Xj[3]);
+    u[4] = GET(Sz, c, i + Xi[4], j + Xj[4]);
 
-    u[2] = GET(Sz, c, i + Xi[2], j + Xj[2]) +
-           GET(Sh, c, i + Xi[2], j + Xj[2]);
-    avg_sum += u[1];
+    u[0] += P_EPSILON;
+    u[1] += GET(Sh, c, i + Xi[1], j + Xj[1]);
+    u[2] += GET(Sh, c, i + Xi[2], j + Xj[2]);
+    avg_sum += u[0] + u[1];
+    u_origin[0] = u[0];
+    u_origin[1] = u[1];
     __insnet_1;
 
-    u[3] = GET(Sz, c, i + Xi[3], j + Xj[3]) +
-           GET(Sh, c, i + Xi[3], j + Xj[3]);
     avg_sum += u[2];
+    u_origin[2] = u[2];
     __insnet_2;
-    
-    u[4] = GET(Sz, c, i + Xi[4], j + Xj[4]) +
-           GET(Sh, c, i + Xi[4], j + Xj[4]);
+
+    u[3] += GET(Sh, c, i + Xi[3], j + Xj[3]);
+    u[4] += GET(Sh, c, i + Xi[4], j + Xj[4]);
     avg_sum += u[3];
+    u_origin[3] = u[3];
     __insnet_3;
 
     avg_sum += u[4];
+    u_origin[4] = u[4];
     __insnet_4;
 
     // compute min diff on sorted neigborhood data
@@ -84,18 +84,14 @@ void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, c
             avg_count -= 1;
         }
     
-    real_t average = avg_sum / avg_count;
-    
-    #pragma unroll
-    for ( uint8_t n=0; n<NEIGBORHOOD_SIZE; ++n )
-    {
-        real_t f_out = (n >= avg_count) ? 0.0 : ((average - u[n]) * P_R);
-        uint8_t i_n = idx_map[n];
-        uint8_t store_idx = (i_n == 0) ? 0 : (i_n - 1);  // safe index calculation preventing any underflow hazard so the compiler...
+    real_t average = (avg_count > 0 ) ? (avg_sum / avg_count) : 0.0;
 
-        // ...converts this if-stamement into a hardware-predicated store instruction
-        if ( i_n != 0 )
-            BUF_SET(Sf, r, c, store_idx, i, j, f_out);
+    #pragma unroll
+    for ( uint8_t n=1; n<NEIGBORHOOD_SIZE; ++n )
+    {
+        real_t u_n = u_origin[n];
+        real_t f_out = (u_n >= average) ? 0.0 : ((average - u_n) * P_R);
+        BUF_SET(Sf, r, c, (n-1), i, j, f_out);
     }
 }
 
