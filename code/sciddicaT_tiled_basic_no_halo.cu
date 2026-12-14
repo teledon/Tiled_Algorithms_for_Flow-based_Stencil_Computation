@@ -38,12 +38,15 @@ void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, c
 
     __syncthreads();
 
+    m = GET(Sh_shared, blockDim.x, threadIdx.y, threadIdx.x) - P_EPSILON;
+    if (m <= 0.0)
+        return;
+
     integer_t This_tile_start_point_x = blockIdx.x * blockDim.x;
     integer_t Next_tile_start_point_x = (blockIdx.x + 1) * blockDim.x;
     integer_t This_tile_start_point_y = blockIdx.y * blockDim.y;
     integer_t Next_tile_start_point_y = (blockIdx.y + 1) * blockDim.y;
 
-    m = GET(Sh_shared, blockDim.x, threadIdx.y, threadIdx.x) - P_EPSILON;
     u[0] = GET(Sz_shared, blockDim.x, threadIdx.y, threadIdx.x) + P_EPSILON;
 
     for (uint8_t n = 1; n <= ADJACENT_CELLS; n++)

@@ -46,6 +46,9 @@ void sciddicaTFlowsComputation(const integer_t i_start, const integer_t i_end, c
     real_t z, h;
 
     m = GET(Sh_shared, blockDim.x, threadIdx.y, threadIdx.x) - P_EPSILON;
+    if (m <= 0.0)
+        return;
+    
     u[0] = GET(Sz_shared, blockDim.x, threadIdx.y, threadIdx.x) + P_EPSILON;
 
     for (uint8_t n = 1; n <= ADJACENT_CELLS; n++)
