@@ -82,7 +82,7 @@ run_tiled_CfAMo: $(EXEC_TILED_CFAMO)
 ###############################################################################
 
 RL_NCU_FILTER=-k "regex:FlowsComputation|WidthUpdate"
-RL_NCU_OPT_METRICS=sm__sass_thread_inst_executed_op_dadd_pred_on.sum,sm__sass_thread_inst_executed_op_dfma_pred_on.sum,sm__sass_thread_inst_executed_op_dmul_pred_on.sum,sm__sass_thread_inst_executed_op_fadd_pred_on.sum,sm__sass_thread_inst_executed_op_ffma_pred_on.sum,sm__sass_thread_inst_executed_op_fmul_pred_on.sum,sm__sass_thread_inst_executed_op_hadd_pred_on.sum,sm__sass_thread_inst_executed_op_hfma_pred_on.sum,sm__sass_thread_inst_executed_op_hmul_pred_on.sum,sm__inst_executed_pipe_tensor.sum,dram__bytes.sum,lts__t_bytes.sum,l1tex__t_bytes.sum,l1tex__data_pipe_lsu_wavefronts_mem_shared.sum
+RL_NCU_OPT_METRICS=sm__sass_thread_inst_executed_op_dadd_pred_on.sum,sm__sass_thread_inst_executed_op_dfma_pred_on.sum,sm__sass_thread_inst_executed_op_dmul_pred_on.sum,sm__sass_thread_inst_executed_op_fadd_pred_on.sum,sm__sass_thread_inst_executed_op_ffma_pred_on.sum,sm__sass_thread_inst_executed_op_fmul_pred_on.sum,sm__sass_thread_inst_executed_op_hadd_pred_on.sum,sm__sass_thread_inst_executed_op_hfma_pred_on.sum,sm__sass_thread_inst_executed_op_hmul_pred_on.sum,sm__inst_executed_pipe_tensor.sum,dram__bytes.sum,lts__t_bytes.sum,l1tex__t_bytes.sum,sm__sass_data_bytes_mem_shared.sum
 RL_NCU_RUNTIME_METRICS=sm__cycles_elapsed.avg,sm__cycles_elapsed.avg.per_second
 RL_NCU_PARAMS=--section-folder ./sections --print-summary per-kernel --csv
 RL_NCU_LAUNCH_OPT=TMP=$(HOME)/tmp ncu $(RL_NCU_FILTER) $(RL_NCU_PARAMS) --metrics $(RL_NCU_OPT_METRICS)
